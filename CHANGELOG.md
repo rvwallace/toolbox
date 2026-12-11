@@ -8,6 +8,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### 2026-12-11
 
+- Improved `saml2aws-op` (`scripts/aws/saml2aws-op.py`): added 30-second TOTP rollover guards and distinct-OTP retry waiting (skipping retries on clear non-MFA errors or timeouts), switched credential/OTP passing from `argv` to `SAML2AWS_USERNAME`/`SAML2AWS_PASSWORD`/`SAML2AWS_MFA_TOKEN` env vars, combined 1Password username/password lookup into one JSON `op` call, added `--` passthrough support, added a 120s timeout + spinner + clean Ctrl+C exit, and rendered `saml2aws` output verbatim without Rich markup parsing. Added unit tests (`tests/test_saml2aws_op.py`) and updated `docs/saml2aws-op.md` and `README.md`.
+
 - Fixed intermittent JumpCloud MFA failures in `netbird-up` (`scripts/net/netbird-up.py`): automated 1Password TOTP submissions now wait across imminent 30-second window rollovers, wait for a fresh distinct code on retry instead of immediately resubmitting the same OTP, and track stale `"Verification code was invalid"` banners across retries so slow redirects are not falsely aborted; interactive manual MFA prompts remain immediate and pause the status spinner during input. Added unit tests (`tests/test_netbird_up.py`) and usage documentation (`docs/netbird-up.md`, linked from `README.md`).
 
 ### 2026-11-25

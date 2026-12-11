@@ -42,7 +42,7 @@ netinfo
 | `aws-find-ip` | Find an IP across profiles and US regions |
 | `aws-screen-monitor` | EC2 console screenshot loop during reboots |
 | `aws-token-timeout` | AWS session token expiration |
-| `saml2aws-op` | `saml2aws` with 1Password-backed JumpCloud creds |
+| `saml2aws-op` | `saml2aws` with 1Password-backed JumpCloud creds; see [`docs/saml2aws-op.md`](docs/saml2aws-op.md) |
 | `ssm-connect` | Bubble Tea TUI, then `aws ssm start-session` |
 | `ssm-parameter` | Select and read AWS SSM Parameter Store parameter |
 
