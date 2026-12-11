@@ -53,7 +53,7 @@ netinfo
 | `cert-check` | TLS certificate inspection |
 | `httpkit` | HTTP trace, probe, Cloudflare Rules Trace |
 | `netbird-status` | NetBird VPN status |
-| `netbird-up` | Connect NetBird |
+| `netbird-up` | Connect NetBird via JumpCloud SSO (1Password or manual MFA); see [`docs/netbird-up.md`](docs/netbird-up.md) |
 | `netinfo` | Network interfaces (Swift; `--plain` for text) |
 
 ### Kubernetes

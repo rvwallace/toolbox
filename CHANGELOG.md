@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### 2026-12-11
+
+- Fixed intermittent JumpCloud MFA failures in `netbird-up` (`scripts/net/netbird-up.py`): automated 1Password TOTP submissions now wait across imminent 30-second window rollovers, wait for a fresh distinct code on retry instead of immediately resubmitting the same OTP, and track stale `"Verification code was invalid"` banners across retries so slow redirects are not falsely aborted; interactive manual MFA prompts remain immediate and pause the status spinner during input. Added unit tests (`tests/test_netbird_up.py`) and usage documentation (`docs/netbird-up.md`, linked from `README.md`).
+
 ### 2026-11-25
 
 - Added Linux OpenSSL and `pkg-config` build dependencies (`libssl-dev`/`openssl-devel`/`openssl` and `pkg-config`/`pkgconf-pkg-config`/`pkgconf`) to `deps/toolbox.yaml` so bootstrap can install them. `upkeep` now checks `pkg-config --exists openssl` on Linux before offering `cargo-update` or running Cargo updates, and prints the distro install line if they are missing.
