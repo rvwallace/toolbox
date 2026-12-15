@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### 2026-12-14
+
+- Hardened `netbird-up` (`scripts/net/netbird-up.py`) JumpCloud MFA timing, retry submission, and diagnostics: widened automated TOTP safety margins (`10s` pre-fetch threshold, `2s` post-boundary rollover buffer, post-`op` `fetched_at` check with `4s` minimum remaining), hardened retry input clearing/focusing with `Backspace` and sequential-typing fallbacks, added Playwright HTTP request/response tracking to trigger explicit button/`Enter` submission if auto-submit does not fire within `1.5s` and fail promptly on fresh `4xx` responses, combined 1Password credential lookup into a single JSON `op` call with `60s` timeouts, and added always-on non-secret retry/failure logs. Updated `tests/test_netbird_up.py` and `docs/netbird-up.md`.
+
 ### 2026-12-11
 
 - Improved `netbird-status` (`scripts/net/netbird-status.py`): escaped all Rich table/error output to prevent markup corruption on IPv6 addresses and Go gRPC stderr, guarded against `null`/non-string JSON lists, fixed naive-ISO and Go zero-time (`0001-01-01T00:00:00Z`) timestamps, converted Go nanosecond peer latencies to milliseconds, moved spinner and errors to `stderr` with a 30s timeout (`124`) and clean `Ctrl+C` exit (`130`), bypassed the `--detail` pager when `stdout` is not a TTY, fixed misleading summary fields and safe URL link styling, added `tests/test_netbird_status.py`, and documented usage in `docs/netbird-status.md` and `README.md`.
