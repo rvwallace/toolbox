@@ -17,56 +17,157 @@ avoid guessing at the human-readable format. Rich handles rendering.
 from __future__ import annotations
 
 import json
+import platform
 import shutil
 import subprocess
-from datetime import datetime, timezone
-from typing import Any, Dict, List, Sequence
-import platform
+from collections.abc import Mapping, Sequence
+from datetime import UTC, datetime
+from typing import Any
 
 import typer
 from rich.console import Console
 from rich.panel import Panel
+from rich.style import Style
 from rich.table import Table
 from rich.text import Text
 
-
 console = Console()
-app = typer.Typer(add_completion=False, no_args_is_help=True)
+err_console = Console(stderr=True)
+app = typer.Typer(add_completion=False)
 
 STATUS_COMMAND = ["netbird", "status", "--json"]
+STATUS_TIMEOUT_SECONDS = 30.0
+
+_DETAIL_EXCLUDED_KEYS = frozenset(
+    {
+        "peers",
+        "routes",
+        "interface",
+        "status",
+        "version",
+        "os",
+        "management_url",
+        "dashboard_url",
+        "management",
+        "signal",
+        "relays",
+        "daemonVersion",
+        "cliVersion",
+        "organizationName",
+        "fqdn",
+        "dnsServers",
+        "events",
+        "netbirdIp",
+        "quantumResistance",
+        "quantumResistancePermissive",
+        "networks",
+        "forwardingRules",
+        "usesKernelInterface",
+        "rawStatusOutput",
+        "statusHeadline",
+        "suggestions",
+        "_fallback",
+    }
+)
+
+
+def _decode_output(value: str | bytes | None) -> str:
+    """Convert subprocess output into a stripped string."""
+    if value is None:
+        return ""
+    if isinstance(value, bytes):
+        return value.decode(errors="replace").strip()
+    return value.strip()
+
+
+def _is_int(value: Any) -> bool:
+    """Return True for integers while rejecting booleans."""
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _stringify_list(value: Any) -> list[str]:
+    """Coerce a JSON list (or single string) into clean non-empty strings."""
+    if value is None:
+        return []
+    if isinstance(value, str):
+        cleaned = value.strip()
+        return [cleaned] if cleaned else []
+    if not isinstance(value, list):
+        return [str(value)]
+
+    items: list[str] = []
+    for entry in value:
+        if entry is None:
+            continue
+        if isinstance(entry, str):
+            cleaned = entry.strip()
+            if cleaned:
+                items.append(cleaned)
+        elif isinstance(entry, dict):
+            candidate = (
+                entry.get("network")
+                or entry.get("cidr")
+                or entry.get("address")
+                or entry.get("ip")
+                or entry.get("domain")
+                or entry.get("name")
+            )
+            text = str(candidate).strip() if candidate is not None else json.dumps(entry, sort_keys=True)
+            if text:
+                items.append(text)
+        else:
+            items.append(str(entry))
+    return items
 
 
 def ensure_binary_available() -> None:
-    """Raise an error if the NetBird CLI is missing."""
+    """Exit with an error if the NetBird CLI is missing."""
     if shutil.which(STATUS_COMMAND[0]) is None:
-        console.print(
-            "[red]The `netbird` CLI is not on PATH. Install NetBird or update PATH."
+        err_console.print(
+            Text(
+                "The `netbird` CLI is not on PATH. Install NetBird or update PATH.",
+                style="red",
+            )
         )
         raise typer.Exit(code=1)
 
 
-def run_status_command() -> Dict[str, Any]:
-    """Invoke `netbird status --json` and return parsed JSON."""
+def run_status_command(timeout: float = STATUS_TIMEOUT_SECONDS) -> dict[str, Any]:
+    """Invoke `netbird status --json` and return parsed status data."""
     try:
         result = subprocess.run(
             STATUS_COMMAND,
             check=True,
             capture_output=True,
             text=True,
+            timeout=timeout,
         )
     except FileNotFoundError as error:
-        console.print(f"[red]Failed to locate `{STATUS_COMMAND[0]}`: {error}")
+        err_console.print(
+            Text(f"Failed to locate `{STATUS_COMMAND[0]}`: {error}", style="red")
+        )
         raise typer.Exit(code=1) from error
+    except subprocess.TimeoutExpired as error:
+        err_console.print(
+            Text(
+                f"`netbird status --json` timed out after {timeout:.0f}s.",
+                style="red",
+            )
+        )
+        for partial in (_decode_output(error.stderr), _decode_output(error.stdout)):
+            if partial:
+                err_console.print(Text(partial, style="red"))
+        raise typer.Exit(code=124) from error
     except subprocess.CalledProcessError as error:
-        stderr = (error.stderr or "").strip()
-        console.print("[red]`netbird status --json` failed to execute.")
-        if stderr:
-            console.print(f"[red]{stderr}")
-        raise typer.Exit(code=error.returncode) from error
+        err_console.print(Text("`netbird status --json` failed to execute.", style="red"))
+        for output in (_decode_output(error.stderr), _decode_output(error.stdout)):
+            if output:
+                err_console.print(Text(output, style="red"))
+        raise typer.Exit(code=error.returncode or 1) from error
 
     payload = result.stdout.strip()
     if not payload:
-        console.print("[red]NetBird returned an empty JSON payload.")
+        err_console.print(Text("NetBird returned an empty JSON payload.", style="red"))
         raise typer.Exit(code=1)
 
     try:
@@ -75,17 +176,22 @@ def run_status_command() -> Dict[str, Any]:
         fallback = parse_text_status_output(payload)
         if fallback is not None:
             return fallback
-        console.print(
-            f"[red]Unable to decode JSON from NetBird (offset {error.pos}): {error.msg}"
+        err_console.print(
+            Text(
+                f"Unable to decode JSON from NetBird (offset {error.pos}): {error.msg}",
+                style="red",
+            )
         )
         raise typer.Exit(code=1) from error
     if not isinstance(data, dict):
-        console.print("[red]NetBird returned JSON that is not an object.")
+        err_console.print(
+            Text("NetBird returned JSON that is not an object.", style="red")
+        )
         raise typer.Exit(code=1)
     return data
 
 
-def parse_text_status_output(payload: str) -> Dict[str, Any] | None:
+def parse_text_status_output(payload: str) -> dict[str, Any] | None:
     """Interpret plain-text status output returned when NetBird is not connected."""
     text = (payload or "").strip()
     if not text:
@@ -122,11 +228,11 @@ def parse_text_status_output(payload: str) -> Dict[str, Any] | None:
         elif "disconnected" in text_lower:
             status = "Disconnected"
 
-    suggestions: List[str] = []
+    suggestions: list[str] = []
     if "netbird up" in text_lower:
         suggestions.append("Run `netbird up` to log in.")
 
-    fallback: Dict[str, Any] = {
+    fallback: dict[str, Any] = {
         "status": status or "unknown",
         "statusHeadline": lines[0],
         "rawStatusOutput": text,
@@ -138,32 +244,68 @@ def parse_text_status_output(payload: str) -> Dict[str, Any] | None:
 
 
 def parse_timestamp(value: Any) -> datetime | None:
+    """Parse an ISO-8601 string or positive Unix timestamp into a UTC-aware datetime."""
+    if value is None or isinstance(value, bool):
+        return None
     if isinstance(value, str):
+        cleaned = value.strip()
+        if not cleaned:
+            return None
         try:
-            return datetime.fromisoformat(value.replace("Z", "+00:00"))
+            parsed = datetime.fromisoformat(cleaned)
         except ValueError:
             return None
+        if parsed.year <= 1:
+            return None
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=UTC)
+        return parsed.astimezone(UTC)
     if isinstance(value, (int, float)):
+        if value <= 0:
+            return None
         try:
-            return datetime.fromtimestamp(value, tz=timezone.utc)
+            parsed = datetime.fromtimestamp(value, tz=UTC)
         except (OverflowError, OSError, ValueError):
             return None
+        if parsed.year <= 1:
+            return None
+        return parsed
     return None
 
 
-def format_relative(value: Any) -> str:
+def _is_zero_iso_timestamp(value: str) -> bool:
+    """Return True for Go zero-time ISO strings such as `0001-01-01T00:00:00Z`."""
+    try:
+        return datetime.fromisoformat(value.strip()).year <= 1
+    except ValueError:
+        return False
+
+
+def format_relative(value: Any, *, now: datetime | None = None) -> str:
+    """Format a timestamp as a concise relative duration (or `-` when unset/zero)."""
+    if value is None or isinstance(value, bool):
+        return "-"
+    if isinstance(value, (int, float)) and value <= 0:
+        return "-"
+    if isinstance(value, str):
+        cleaned = value.strip()
+        if not cleaned or _is_zero_iso_timestamp(cleaned):
+            return "-"
+
     parsed = parse_timestamp(value)
     if parsed is None:
-        return str(value) if value else "-"
-    now = datetime.now(parsed.tzinfo or timezone.utc)
-    delta = now - parsed
-    seconds = int(delta.total_seconds())
+        return str(value).strip() if value else "-"
+
+    reference = datetime.now(UTC) if now is None else (
+        now.replace(tzinfo=UTC) if now.tzinfo is None else now.astimezone(UTC)
+    )
+    seconds = int((reference - parsed).total_seconds())
     if seconds < 1:
         return "now"
     minutes, sec = divmod(seconds, 60)
     hours, minutes = divmod(minutes, 60)
     days, hours = divmod(hours, 24)
-    parts: List[str] = []
+    parts: list[str] = []
     if days:
         parts.append(f"{days}d")
     if hours:
@@ -175,12 +317,40 @@ def format_relative(value: Any) -> str:
     return " ".join(parts) + " ago"
 
 
+def format_latency(peer: Mapping[str, Any]) -> str:
+    """Format peer latency from Go nanosecond `latency` or millisecond `latency_ms`."""
+    raw_ns = peer.get("latency")
+    if raw_ns is not None and not isinstance(raw_ns, bool):
+        if isinstance(raw_ns, (int, float)):
+            if raw_ns <= 0:
+                return "-"
+            ms = raw_ns / 1_000_000
+            return "<0.1 ms" if ms < 0.1 else f"{ms:.1f} ms"
+        cleaned = str(raw_ns).strip()
+        return cleaned or "-"
+
+    raw_ms = peer.get("latency_ms")
+    if raw_ms is not None and not isinstance(raw_ms, bool):
+        if isinstance(raw_ms, (int, float)):
+            if raw_ms <= 0:
+                return "-"
+            return "<0.1 ms" if raw_ms < 0.1 else f"{raw_ms:.1f} ms"
+        cleaned = str(raw_ms).strip()
+        return cleaned or "-"
+
+    return "-"
+
+
 def format_bytes(value: Any) -> str:
     """Render byte counters using decimal units."""
+    if isinstance(value, bool):
+        return "-"
     try:
         number = float(value)
     except (TypeError, ValueError):
         return str(value)
+    if number < 0:
+        return "-"
     units = ["B", "KB", "MB", "GB", "TB"]
     index = 0
     while number >= 1000 and index < len(units) - 1:
@@ -189,7 +359,7 @@ def format_bytes(value: Any) -> str:
     return f"{number:.1f} {units[index]}"
 
 
-def summarize_interface(data: Dict[str, Any]) -> Table:
+def summarize_interface(data: dict[str, Any]) -> Table:
     table = Table(title="Interface", show_edge=False, show_header=False)
     for key in ("name", "address", "addresses", "mtu"):
         if key in data:
@@ -197,7 +367,7 @@ def summarize_interface(data: Dict[str, Any]) -> Table:
     return table
 
 
-def extract_items(container: Any) -> List[Dict[str, Any]]:
+def extract_items(container: Any) -> list[dict[str, Any]]:
     if isinstance(container, list):
         return [item for item in container if isinstance(item, dict)]
     if isinstance(container, dict):
@@ -208,7 +378,7 @@ def extract_items(container: Any) -> List[Dict[str, Any]]:
     return []
 
 
-def summarize_routes(routes: Sequence[Dict[str, Any]]) -> Table:
+def summarize_routes(routes: Sequence[dict[str, Any]]) -> Table:
     table = Table(title="Routes")
     table.add_column("Network", style="cyan")
     table.add_column("Type", style="magenta")
@@ -222,23 +392,29 @@ def summarize_routes(routes: Sequence[Dict[str, Any]]) -> Table:
         route_type = str(route.get("type") or route.get("description") or "-")
         via = str(route.get("via") or route.get("gateway") or "-")
         metric = route.get("metric")
-        table.add_row(network, route_type, via, "" if metric is None else str(metric))
+        table.add_row(
+            Text(network),
+            Text(route_type),
+            Text(via),
+            Text("" if metric is None else str(metric)),
+        )
     if not table.row_count:
-        table.add_row("No routes", "-", "-")
+        table.add_row(Text("No routes"), Text("-"), Text("-"), Text("-"))
     return table
 
 
-def summarize_endpoint(title: str, payload: Dict[str, Any]) -> Table:
+def summarize_endpoint(title: str, payload: dict[str, Any]) -> Table:
     table = Table(title=title, show_header=False, show_edge=False)
     for key in ("url", "connected", "error"):
         if key in payload:
             value = payload[key]
-            table.add_row(key.replace("_", " ").title(), Text(str(value)))
+            text = str(value).strip() if isinstance(value, str) else str(value)
+            table.add_row(key.replace("_", " ").title(), Text(text))
     return table
 
 
-def summarize_relays(relays: Dict[str, Any]) -> List[Table]:
-    tables: List[Table] = []
+def summarize_relays(relays: dict[str, Any]) -> list[Table]:
+    tables: list[Table] = []
     summary = Table(title="Relays", show_header=False, show_edge=False)
     for key in ("total", "available", "error"):
         if key in relays:
@@ -254,15 +430,15 @@ def summarize_relays(relays: Dict[str, Any]) -> List[Table]:
         detail_table.add_column("Error", style="red")
         for entry in details:
             detail_table.add_row(
-                str(entry.get("uri", "-")),
-                str(entry.get("available", "-")),
-                str(entry.get("error", "")),
+                Text(str(entry.get("uri", "-"))),
+                Text(str(entry.get("available", "-"))),
+                Text(str(entry.get("error") or "").strip()),
             )
         tables.append(detail_table)
     return tables
 
 
-def summarize_nameservers(entries: Sequence[Dict[str, Any]]) -> Table:
+def summarize_nameservers(entries: Sequence[dict[str, Any]]) -> Table:
     table = Table(title="Nameservers")
     table.add_column("Domains", style="cyan", overflow="fold")
     table.add_column("Servers", style="green", overflow="fold")
@@ -272,17 +448,23 @@ def summarize_nameservers(entries: Sequence[Dict[str, Any]]) -> Table:
     for entry in entries:
         if not isinstance(entry, dict):
             continue
-        domains = ", ".join(entry.get("domains", [])) or "-"
-        servers = ", ".join(entry.get("servers", [])) or "-"
+        domains = ", ".join(_stringify_list(entry.get("domains"))) or "-"
+        servers = ", ".join(_stringify_list(entry.get("servers"))) or "-"
         enabled = entry.get("enabled")
-        status = "Available" if enabled and not entry.get("error") else "Unavailable"
-        table.add_row(domains, servers, status, entry.get("error", ""))
+        error_text = str(entry.get("error") or "").strip()
+        status = "Available" if enabled and not error_text else "Unavailable"
+        table.add_row(
+            Text(domains),
+            Text(servers),
+            Text(status),
+            Text(error_text),
+        )
     if not table.row_count:
-        table.add_row("-", "-", "-", "-")
+        table.add_row(Text("-"), Text("-"), Text("-"), Text("-"))
     return table
 
 
-def summarize_events(events: Sequence[Dict[str, Any]], limit: int = 20) -> Table:
+def summarize_events(events: Sequence[dict[str, Any]], limit: int = 20) -> Table:
     table = Table(title="Events (latest)")
     table.add_column("Severity", style="magenta")
     table.add_column("Category", style="cyan")
@@ -296,13 +478,18 @@ def summarize_events(events: Sequence[Dict[str, Any]], limit: int = 20) -> Table
         category = event.get("category", "-")
         message = event.get("message") or event.get("userMessage") or "-"
         when = format_relative(event.get("timestamp"))
-        table.add_row(str(severity), str(category), str(message), when)
+        table.add_row(
+            Text(str(severity)),
+            Text(str(category)),
+            Text(str(message)),
+            Text(when),
+        )
     if not table.row_count:
-        table.add_row("-", "-", "No events", "-")
+        table.add_row(Text("-"), Text("-"), Text("No events"), Text("-"))
     return table
 
 
-def summarize_peers(peers: Sequence[Dict[str, Any]]) -> Table:
+def summarize_peers(peers: Sequence[dict[str, Any]]) -> Table:
     table = Table(title="Peers")
     table.add_column("Name", style="cyan", overflow="fold")
     table.add_column("Status", style="green")
@@ -327,11 +514,7 @@ def summarize_peers(peers: Sequence[Dict[str, Any]]) -> Table:
             peer.get("connectionType") or peer.get("connection_type") or "-"
         )
         relay = peer.get("relayAddress") or peer.get("relay") or "-"
-        latency = peer.get("latency") or peer.get("latency_ms")
-        if isinstance(latency, (int, float)):
-            latency_display = f"{latency} ms"
-        else:
-            latency_display = str(latency or "-")
+        latency_display = format_latency(peer)
         rx_source = (
             peer.get("transferReceived")
             or peer.get("receive_bytes")
@@ -351,22 +534,58 @@ def summarize_peers(peers: Sequence[Dict[str, Any]]) -> Table:
             peer.get("lastWireguardHandshake") or peer.get("last_handshake")
         )
         table.add_row(
-            str(name),
-            str(status),
-            str(connection_type or "-"),
-            str(relay or "-"),
-            latency_display,
-            rx,
-            tx,
-            status_update,
-            handshake,
+            Text(str(name)),
+            Text(str(status)),
+            Text(str(connection_type or "-")),
+            Text(str(relay or "-")),
+            Text(latency_display),
+            Text(rx),
+            Text(tx),
+            Text(status_update),
+            Text(handshake),
         )
     if not table.row_count:
-        table.add_row("No peers", "-", "-", "-", "-", "-", "-", "-", "-")
+        table.add_row(
+            Text("No peers"),
+            Text("-"),
+            Text("-"),
+            Text("-"),
+            Text("-"),
+            Text("-"),
+            Text("-"),
+            Text("-"),
+            Text("-"),
+        )
     return table
 
 
-def render_summary(data: Dict[str, Any]) -> None:
+def format_endpoint_text(payload: Any) -> Text:
+    """Render an endpoint's connection status, clickable HTTP(S) URL, and error."""
+    if not isinstance(payload, dict):
+        return Text("-")
+    connected = payload.get("connected")
+    state = "Connected" if connected else "Disconnected"
+    text = Text(state, style="green" if connected else "red")
+    url = payload.get("url")
+    if url:
+        url_str = str(url).strip()
+        if url_str:
+            text.append(" ")
+            if url_str.startswith(("http://", "https://")) and not any(
+                ch.isspace() for ch in url_str
+            ):
+                text.append(url_str, style=Style(link=url_str))
+            else:
+                text.append(url_str)
+    error = payload.get("error")
+    if error:
+        error_str = str(error).strip()
+        if error_str:
+            text.append(f" ({error_str})", style="red")
+    return text
+
+
+def render_summary(data: dict[str, Any]) -> None:
     status_value = data.get("status")
     if status_value is None:
         management = data.get("management")
@@ -377,23 +596,21 @@ def render_summary(data: Dict[str, Any]) -> None:
         )
     status_text = Text(str(status_value), style="bold cyan")
 
-    version_value = (
-        data.get("version") or data.get("daemonVersion") or data.get("cliVersion")
-    )
-    version = Text(str(version_value or "unknown"), style="dim")
+    daemon_version = data.get("daemonVersion")
+    cli_version = data.get("cliVersion")
+    version_value = data.get("version")
 
     peers_container = data.get("peers")
     peers_list = extract_items(peers_container)
     peer_total = (
         peers_container.get("total")
-        if isinstance(peers_container, dict)
-        and isinstance(peers_container.get("total"), int)
+        if isinstance(peers_container, dict) and _is_int(peers_container.get("total"))
         else len(peers_list)
     )
     peer_connected = (
         peers_container.get("connected")
         if isinstance(peers_container, dict)
-        and isinstance(peers_container.get("connected"), int)
+        and _is_int(peers_container.get("connected"))
         else sum(
             1
             for peer in peers_list
@@ -405,25 +622,9 @@ def render_summary(data: Dict[str, Any]) -> None:
     routes_list = extract_items(routes_container)
     route_total = (
         routes_container.get("total")
-        if isinstance(routes_container, dict)
-        and isinstance(routes_container.get("total"), int)
+        if isinstance(routes_container, dict) and _is_int(routes_container.get("total"))
         else len(routes_list)
     )
-
-    def endpoint_text(payload: Any) -> Text:
-        if not isinstance(payload, dict):
-            return Text("-")
-        connected = payload.get("connected")
-        state = "Connected" if connected else "Disconnected"
-        text = Text(state, style="green" if connected else "red")
-        url = payload.get("url")
-        if url:
-            text.append(" ")
-            text.append(str(url), style="link " + str(url))
-        error = payload.get("error")
-        if error:
-            text.append(f" ({error})", style="red")
-        return text
 
     relays_info = data.get("relays")
     if isinstance(relays_info, dict):
@@ -452,11 +653,12 @@ def render_summary(data: Dict[str, Any]) -> None:
             if isinstance(suggestion, str) and suggestion:
                 info_table.add_row("Next step", Text(suggestion, style="yellow"))
     info_table.add_row("OS", Text(f"{platform.system().lower()}/{platform.machine()}"))
-    info_table.add_row("Daemon", Text(str(data.get("daemonVersion") or "-")))
-    info_table.add_row("CLI", Text(str(data.get("cliVersion") or "-")))
-    info_table.add_row("Version", version)
-    info_table.add_row("Management", endpoint_text(data.get("management")))
-    info_table.add_row("Signal", endpoint_text(data.get("signal")))
+    info_table.add_row("Daemon", Text(str(daemon_version or "-")))
+    info_table.add_row("CLI", Text(str(cli_version or "-")))
+    if version_value and version_value not in {daemon_version, cli_version}:
+        info_table.add_row("Version", Text(str(version_value), style="dim"))
+    info_table.add_row("Management", format_endpoint_text(data.get("management")))
+    info_table.add_row("Signal", format_endpoint_text(data.get("signal")))
     if relays_total is not None and relays_available is not None:
         info_table.add_row(
             "Relays", Text(f"{relays_available}/{relays_total} available")
@@ -468,26 +670,29 @@ def render_summary(data: Dict[str, Any]) -> None:
     info_table.add_row("Peers", Text(f"{peer_connected}/{peer_total} connected"))
     info_table.add_row("Routes", Text(str(route_total)))
     if isinstance(data.get("organizationName"), str):
-        info_table.add_row("Org", Text(str(data["organizationName"])))
+        info_table.add_row("Org", Text(data["organizationName"]))
     if isinstance(data.get("fqdn"), str):
-        info_table.add_row("FQDN", Text(str(data["fqdn"])))
+        info_table.add_row("FQDN", Text(data["fqdn"]))
     if isinstance(data.get("netbirdIp"), str):
-        info_table.add_row("NetBird IP", Text(str(data["netbirdIp"])))
+        info_table.add_row("NetBird IP", Text(data["netbirdIp"]))
     uses_kernel = data.get("usesKernelInterface")
-    interface_type = "Kernel" if uses_kernel else "Userspace"
-    info_table.add_row("Interface", Text(interface_type))
-    info_table.add_row("Quantum resistance", Text(str(data.get("quantumResistance"))))
-    networks_field = data.get("networks")
-    if isinstance(networks_field, list) and networks_field:
-        joined = ", ".join(networks_field[:4])
-        if len(networks_field) > 4:
-            joined += f", +{len(networks_field) - 4} more"
+    if isinstance(uses_kernel, bool):
+        interface_type = "Kernel" if uses_kernel else "Userspace"
+        info_table.add_row("Interface", Text(interface_type))
+    quantum_resistance = data.get("quantumResistance")
+    if isinstance(quantum_resistance, bool):
+        info_table.add_row("Quantum resistance", Text(str(quantum_resistance)))
+    networks_items = _stringify_list(data.get("networks"))
+    if networks_items:
+        joined = ", ".join(networks_items[:4])
+        if len(networks_items) > 4:
+            joined += f", +{len(networks_items) - 4} more"
         networks_text = Text(joined)
     else:
         networks_text = Text("-")
     info_table.add_row("Networks", networks_text)
     forwarding = data.get("forwardingRules")
-    if isinstance(forwarding, int):
+    if _is_int(forwarding):
         info_table.add_row("Forwarding rules", Text(str(forwarding)))
 
     interface_data = data.get("interface")
@@ -497,10 +702,12 @@ def render_summary(data: Dict[str, Any]) -> None:
     console.print(*panels, sep="\n\n")
 
 
-def render_details(data: Dict[str, Any]) -> None:
+def render_details(data: dict[str, Any]) -> None:
     raw_status_output = data.get("rawStatusOutput")
     if isinstance(raw_status_output, str) and raw_status_output:
-        console.print(Panel(Text(raw_status_output), title="NetBird daemon output", expand=False))
+        console.print(
+            Panel(Text(raw_status_output), title="NetBird daemon output", expand=False)
+        )
 
     peers_container = data.get("peers")
     peers_list = extract_items(peers_container)
@@ -537,35 +744,7 @@ def render_details(data: Dict[str, Any]) -> None:
     meta = {
         key: value
         for key, value in data.items()
-        if key
-        not in {
-            "peers",
-            "routes",
-            "interface",
-            "status",
-            "version",
-            "management_url",
-            "dashboard_url",
-            "management",
-            "signal",
-            "relays",
-            "daemonVersion",
-            "cliVersion",
-            "organizationName",
-            "fqdn",
-            "dnsServers",
-            "events",
-            "netbirdIp",
-            "quantumResistance",
-            "quantumResistancePermissive",
-            "networks",
-            "forwardingRules",
-            "usesKernelInterface",
-            "rawStatusOutput",
-            "statusHeadline",
-            "suggestions",
-            "_fallback",
-        }
+        if key not in _DETAIL_EXCLUDED_KEYS
     }
     if meta:
         meta_table = Table(title="Additional", show_edge=False, show_header=False)
@@ -590,19 +769,23 @@ def main(
     ),
 ) -> None:
     """Summarize the local NetBird agent status."""
-    ensure_binary_available()
+    try:
+        ensure_binary_available()
 
-    with console.status("[bold cyan]Collecting NetBird status..."):
-        data = run_status_command()
+        with err_console.status("[bold cyan]Collecting NetBird status..."):
+            data = run_status_command()
 
-    render_summary(data)
-    if detail:
-        console.print()  # spacer
-        if no_cli_pager:
-            render_details(data)
-        else:
-            with console.pager(styles=True):
+        render_summary(data)
+        if detail:
+            console.print()  # spacer
+            if no_cli_pager or not console.is_terminal:
                 render_details(data)
+            else:
+                with console.pager(styles=True):
+                    render_details(data)
+    except KeyboardInterrupt:
+        err_console.print(Text("Aborted by user.", style="yellow"))
+        raise typer.Exit(code=130) from None
 
 
 if __name__ == "__main__":
