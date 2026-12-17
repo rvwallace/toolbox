@@ -8,7 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### 2026-12-17
 
-- Added the `op` shell module (`shell/modules/op.sh` and `shell/modules/op.nu`) providing `op.signin` and `op.signout` helpers to sign in to 1Password CLI directly in the terminal (`OP_BIOMETRIC_UNLOCK_ENABLED=false` + `OP_SESSION_*`), bypassing desktop app / Touch ID popups in remote local-host sessions (such as Rex from an iPad) so `saml2aws-op`, `netbird-up`, and other `op` commands reuse the same 30-minute shell session. Added `tests/test_op_shell.py`, updated `tests/test-shell-noninteractive.zsh`, and documented usage in `README.md`, `docs/toolbox.md`, `docs/saml2aws-op.md`, and `docs/netbird-up.md`.
+- Added the `op` shell module (`shell/modules/op.sh` and `shell/modules/op.nu`) providing `op.signin` and `op.signout` helpers to sign in to 1Password CLI directly in the terminal (`OP_BIOMETRIC_UNLOCK_ENABLED=false` + `OP_SESSION_*`), bypassing desktop app / Touch ID popups in remote local-host sessions (such as Rex from an iPad) so `saml2aws-op`, `netbird-up`, and other `op` commands reuse the same 30-minute shell session. Added `tests/test_op_shell.py`, updated `tests/test-shell-noninteractive.zsh`, and documented first-time setup and usage in `docs/op.md`, `README.md`, `docs/toolbox.md`, `docs/saml2aws-op.md`, and `docs/netbird-up.md`.
 
 ### 2026-12-14
 

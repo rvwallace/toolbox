@@ -111,7 +111,7 @@ netinfo
 
 ## Documentation
 
-Longer guides (examples, env vars, scenarios) live under `docs/`. For the **manager**, bootstrap, `toolboxctl`, and `shell.yaml`, see [`docs/toolbox.md`](docs/toolbox.md). For Terraform shell helpers (`terraform.plan.save`, MR plans), see [`docs/terraform.md`](docs/terraform.md). For Go command standards, see [`docs/go-cli.md`](docs/go-cli.md). For Python, shell, Swift, and cross-tool metadata standards, see [`docs/tool-authoring.md`](docs/tool-authoring.md). For HTTP tooling start with `docs/httpkit.md`, or see **Documentation** in `AGENTS.md` for the full list.
+Longer guides (examples, env vars, scenarios) live under `docs/`. For the **manager**, bootstrap, `toolboxctl`, and `shell.yaml`, see [`docs/toolbox.md`](docs/toolbox.md). For Terraform shell helpers (`terraform.plan.save`, MR plans), see [`docs/terraform.md`](docs/terraform.md). For 1Password CLI terminal sign-in (`op.signin` / `op.signout`), see [`docs/op.md`](docs/op.md). For Go command standards, see [`docs/go-cli.md`](docs/go-cli.md). For Python, shell, Swift, and cross-tool metadata standards, see [`docs/tool-authoring.md`](docs/tool-authoring.md). For HTTP tooling start with `docs/httpkit.md`, or see **Documentation** in `AGENTS.md` for the full list.
 
 ## Installation
 
@@ -178,7 +178,7 @@ After `source shell/init.sh`:
 | `chef.sh` | `chef.env` (set/clear/show/list) |
 | `git.sh` | `git.ignore.add` plus git helper functions |
 | `kube.sh` | `k.env` Kubernetes interactive helper |
-| `op.sh` | `op.signin` / `op.signout` standalone 1Password CLI session helpers (bypasses desktop app / Touch ID popups) |
+| `op.sh` | `op.signin` / `op.signout` standalone 1Password CLI session helpers (bypasses desktop app / Touch ID popups); see [`docs/op.md`](docs/op.md) |
 | `yazi.sh` | `y` wrapper that changes to Yazi's selected directory |
 | `sesh.zsh` | `sesh` cached completions |
 | `terraform.sh` | `terraform.plan.save`, `terraform.apply.save`, `tfswitch` auto-switch hook |

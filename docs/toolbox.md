@@ -208,7 +208,7 @@ Examples in this repo:
 - `shell/modules/tmux.sh` defines `tp`; `shell/modules/tmux.zsh` adds zsh completion and keybinding
 - `shell/modules/git.sh` defines `git.ignore.add` and git helper functions; `shell/modules/git.zsh` adds zsh completion
 - `shell/modules/aws.sh` defines `aws.env`; `shell/modules/aws.bash` and `shell/modules/aws.zsh` provide respective cross-shell autocomplete hooks and Starship prompt TTL helpers
-- `shell/modules/op.sh` (and `op.nu`) defines `op.signin` / `op.signout` to sign in to 1Password CLI directly in the terminal (`OP_BIOMETRIC_UNLOCK_ENABLED=false` + `OP_SESSION_*`), avoiding desktop app / Touch ID popups during remote local-host sessions (such as Rex from an iPad)
+- `shell/modules/op.sh` (and `op.nu`) defines `op.signin` / `op.signout` to sign in to 1Password CLI directly in the terminal (`OP_BIOMETRIC_UNLOCK_ENABLED=false` + `OP_SESSION_*`), avoiding desktop app / Touch ID popups during remote local-host sessions (such as Rex from an iPad); see `docs/op.md`
 - `shell/modules/yazi.sh` defines `y`, the Yazi wrapper that changes to the directory selected on exit
 - `shell/modules/terraform.sh` defines MR plan helpers (`terraform.plan.save`, …), the `tfswitch` alias, and optional `tf.amd64` for special-case linux/amd64 on Apple Silicon; `terraform.zsh` / `terraform.bash` add `tfswitch` chpwd hooks and completions (see `docs/terraform.md`)
 - `shell/modules/sesh.bash` and `shell/modules/sesh.zsh` load cached generated completions with version-sidecar invalidation
