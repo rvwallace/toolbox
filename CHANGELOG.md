@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### 2026-12-17
+
+- Added the `op` shell module (`shell/modules/op.sh` and `shell/modules/op.nu`) providing `op.signin` and `op.signout` helpers to sign in to 1Password CLI directly in the terminal (`OP_BIOMETRIC_UNLOCK_ENABLED=false` + `OP_SESSION_*`), bypassing desktop app / Touch ID popups in remote local-host sessions (such as Rex from an iPad) so `saml2aws-op`, `netbird-up`, and other `op` commands reuse the same 30-minute shell session. Added `tests/test_op_shell.py`, updated `tests/test-shell-noninteractive.zsh`, and documented usage in `README.md`, `docs/toolbox.md`, `docs/saml2aws-op.md`, and `docs/netbird-up.md`.
+
 ### 2026-12-14
 
 - Hardened `netbird-up` (`scripts/net/netbird-up.py`) JumpCloud MFA timing, retry submission, and diagnostics: widened automated TOTP safety margins (`10s` pre-fetch threshold, `2s` post-boundary rollover buffer, post-`op` `fetched_at` check with `4s` minimum remaining), hardened retry input clearing/focusing with `Backspace` and sequential-typing fallbacks, added Playwright HTTP request/response tracking to trigger explicit button/`Enter` submission if auto-submit does not fire within `1.5s` and fail promptly on fresh `4xx` responses, combined 1Password credential lookup into a single JSON `op` call with `60s` timeouts, and added always-on non-secret retry/failure logs. Updated `tests/test_netbird_up.py` and `docs/netbird-up.md`.

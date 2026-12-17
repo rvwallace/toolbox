@@ -51,6 +51,7 @@ Run `saml2aws-op --help` for wrapper options.
 ## Scenarios
 
 - **Laptop with 1Password unlocked:** run `saml2aws-op`; credentials and OTP come from `op` with rollover protection and single-retry refresh.
+- **Remote session on the Mac (for example Rex from an iPad):** run `op.signin` first (after one-time `OP_BIOMETRIC_UNLOCK_ENABLED=false op account add`) so `op` authenticates with your passphrase in the terminal instead of triggering a Touch ID popup on the MacBook, then run `saml2aws-op` (and `netbird-up`) reusing the 30-minute `OP_SESSION_*` token. Run `op.signout` afterward to restore desktop app auth in that shell.
 - **Over SSH:** run `saml2aws-op`; you enter credentials and OTP when prompted (no `op` access).
 
 If `saml2aws` is missing, the script prints an error and exits with status `1`.

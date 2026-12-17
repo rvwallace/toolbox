@@ -13,6 +13,7 @@ export-env {
 
 export use modules/aws.nu *
 export use modules/kube.nu *
+export use modules/op.nu *
 export use modules/chef.nu *
 export use modules/git.nu *
 export use modules/tmux.nu *

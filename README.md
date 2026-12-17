@@ -178,6 +178,7 @@ After `source shell/init.sh`:
 | `chef.sh` | `chef.env` (set/clear/show/list) |
 | `git.sh` | `git.ignore.add` plus git helper functions |
 | `kube.sh` | `k.env` Kubernetes interactive helper |
+| `op.sh` | `op.signin` / `op.signout` standalone 1Password CLI session helpers (bypasses desktop app / Touch ID popups) |
 | `yazi.sh` | `y` wrapper that changes to Yazi's selected directory |
 | `sesh.zsh` | `sesh` cached completions |
 | `terraform.sh` | `terraform.plan.save`, `terraform.apply.save`, `tfswitch` auto-switch hook |

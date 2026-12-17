@@ -27,6 +27,7 @@ export def --env "toolboxctl.status-refresh" [] {
         { stem: "chef", commands: ["chef", "knife"] }
         { stem: "git", commands: ["git"] }
         { stem: "kube", commands: ["kubectl"] }
+        { stem: "op", commands: ["op"] }
         { stem: "sesh", commands: ["sesh"] }
         { stem: "terraform", commands: ["terraform"] }
         { stem: "tmux", commands: ["tmux"], requires_tmux: true }

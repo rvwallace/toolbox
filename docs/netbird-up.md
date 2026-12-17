@@ -45,6 +45,9 @@ Automate **`netbird up`** SSO authentication with JumpCloud via Playwright, pull
 # Default: use 1Password locally, manual prompts over SSH
 netbird-up
 
+# Remote local-host session (e.g. Rex from an iPad): avoid MacBook Touch ID popup
+op.signin && netbird-up
+
 # Force interactive credential and MFA prompts
 NETBIRD_PROVIDER=manual netbird-up
 

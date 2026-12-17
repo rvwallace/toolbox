@@ -6,7 +6,7 @@ local probe=$(mktemp -d "${TMPDIR:-/tmp}/toolbox-shell-test.XXXXXX")
 trap 'rm -rf -- "$probe"' EXIT
 mkdir -p "$probe/home" "$probe/bin" "$probe/toolbox"
 ln -s "$root/shell" "$probe/toolbox/shell"
-for dependency in aws knife kubectl sesh tmux terraform; do
+for dependency in aws knife kubectl op sesh tmux terraform; do
     print -r -- '#!/bin/sh' 'exit 0' > "$probe/bin/$dependency"
     chmod +x "$probe/bin/$dependency"
 done
@@ -19,7 +19,7 @@ for mode in plain completion; do
                 compinit -i -D
             fi
             source "$1/shell/init.sh"
-            for helper in aws.env chef.env git.ignore.add k.env terraform.plan.save tp; do
+            for helper in aws.env chef.env git.ignore.add k.env op.signin op.signout terraform.plan.save tp; do
                 (( ${+functions[$helper]} )) || exit 1
             done
             export AWS_PROFILE=example AWS_REGION=example
